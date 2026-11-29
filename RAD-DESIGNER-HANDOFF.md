@@ -80,18 +80,46 @@ repo access, ask the owner to grant it or forward the reproduction.
 
 | What changed | Where to send it |
 |---|---|
-| A font, DPI, padding, or dropdown fix that benefits other apps using the adapter | Open a pull request in the private adapter repository. |
+| A font, DPI, padding, or dropdown fix that benefits other apps using the adapter | Review the changes and approve a pull request to the private adapter repository. |
 | A size or spacing choice specific to one form | Change that application's form definition or layout. |
 | A bug reproducible in Winio's native backend with a small standalone Winio app | Check [Winio's upstream issues](https://github.com/compio-rs/winio/issues). Submit a focused issue with the reproduction, or a pull request with the fix and a regression test. |
+
+### Review and approve a contribution
+
+Add **Review adapter changes** to the RAD designer's development tools. A
+shared command can offer the same workflow in other projects. When the
+developer runs it, or when an opt-in developer hook triggers it, compare the
+editable adapter copy with the pinned adapter version. Include added, changed,
+and deleted adapter files. Compare against the original snapshot for a copy
+extracted from the ZIP.
+
+Capture the proposed change as a local patch or commit. Show the adapter
+version and base revision, changed files, diff, available test results, and the
+destination `kevin7du-cpu/paperdesk-winio-adapter`. Ask **Submit these adapter
+changes for review?** and offer both choices.
+
+- **Submit pull request** — On approval, use the exact reviewed snapshot to
+  prepare a contribution branch. Check that its proposed pull request diff
+  matches the approved preview. If the base or proposed changes have changed,
+  show the new diff and ask again before uploading it. Push the branch, open a
+  pull request into the private repo's `main` branch, and share its link.
+- **Keep local** — Preserve the edits in the working copy. Treat closing or
+  dismissing the prompt as this choice. The developer can review and submit
+  the changes later.
+
+Use this prompt when developing or exporting an app with edits to its adapter
+copy. Installed apps use the adapter included in their build. Approval covers
+the displayed diff and the private adapter repository. A public Winio issue
+or pull request requires its own approval.
 
 ### Land a shared fix
 
 1. Reproduce the problem with the adapter's calibrated form example or a
    small form. Record the OS and backend, UI mode, display scaling, adapter
    and Winio versions, and expected and observed behavior.
-2. Submit the shared change to the private adapter repository with a regression
-   check. Run the relevant [adapter tests](README.md#verify) on Windows and
-   Ubuntu, and include the results in the pull request.
+2. Add a regression check and run the relevant [adapter tests](README.md#verify)
+   on Windows and Ubuntu. Include the results when using the approval step
+   above to submit the pull request.
 3. After review and merge, bump the adapter version in `Cargo.toml` and
    regenerate the standalone `Cargo.lock`. Release the adapter and calibration
    together from that revision. Tag it, for example `v0.1.1` for a compatible fix,
