@@ -6,6 +6,9 @@ toolbar and simple fields, and use the embedded Slint component for grids,
 previews, and other complex UI. The library includes a small generated form
 that exercises both paths without a scanner or a PaperDesk installation.
 
+For the Slint RAD designer's generator, build settings, and first test project,
+see [the RAD designer handoff](RAD-DESIGNER-HANDOFF.md).
+
 ## Add it to a generated project
 
 Copy this directory into the project, for example under `crates/`. For a
@@ -74,8 +77,8 @@ desktop scaling, keyboard navigation, and dropdown popup geometry.
 
 ## Verify
 
-From the extracted library directory, or the PaperDesk workspace with
-`-p paperdesk-winio-adapter`:
+Run these commands from the extracted library directory. From the PaperDesk
+workspace root, add `-p paperdesk-winio-adapter` to each command.
 
 ```sh
 cargo test --locked --all-targets
