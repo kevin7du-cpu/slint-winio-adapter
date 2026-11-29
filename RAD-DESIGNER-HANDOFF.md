@@ -68,6 +68,50 @@ Use the adapter's measured sizes, font calibration, and dropdown geometry. The
 existing Windows and GTK4 sizes are expressed in logical units. Let each
 platform apply its display scaling.
 
+## Contribute calibration fixes
+
+Use the [private PaperDesk Winio adapter repository](https://github.com/kevin7du-cpu/paperdesk-winio-adapter)
+as the source for shared calibration. The adapter owns the
+[logical sizing defaults](src/calibration.rs),
+[Win32 control sizing and fonts](src/platform/windows_controls.rs), and
+[GTK4 styling and layout hooks](src/platform/gtk.rs). A fix discovered in
+a generated app can become a pull request to this repo. If the reporter needs
+repo access, ask the owner to grant it or forward the reproduction.
+
+| What changed | Where to send it |
+|---|---|
+| A font, DPI, padding, or dropdown fix that benefits other apps using the adapter | Open a pull request in the private adapter repository. |
+| A size or spacing choice specific to one form | Change that application's form definition or layout. |
+| A bug reproducible in Winio's native backend with a small standalone Winio app | Check [Winio's upstream issues](https://github.com/compio-rs/winio/issues). Submit a focused issue with the reproduction, or a pull request with the fix and a regression test. |
+
+### Land a shared fix
+
+1. Reproduce the problem with the adapter's calibrated form example or a
+   small form. Record the OS and backend, UI mode, display scaling, adapter
+   and Winio versions, and expected and observed behavior.
+2. Submit the shared change to the private adapter repository with a regression
+   check. Run the relevant [adapter tests](README.md#verify) on Windows and
+   Ubuntu, and include the results in the pull request.
+3. After review and merge, bump the adapter version in `Cargo.toml` and
+   regenerate the standalone `Cargo.lock`. Release the adapter and calibration
+   together from that revision. Tag it, for example `v0.1.1` for a compatible fix,
+   and build the ZIP from the same revision. Update the RAD designer template's
+   adapter pin and each consuming app's dependency and lockfile when adopting
+   the release. Refresh any local copies from that release. Existing generated
+   apps pick up the change when their dependency is updated and the app is
+   rebuilt.
+
+### Decide when to send a fix to Winio
+
+If a control reports an incorrect size or loses an event, try to reproduce it
+using Winio directly with the same backend and version. Check a current upstream
+build if practical. Include the smallest standalone example, backend, display
+scale, and steps in the upstream report. Keep any temporary adapter workaround
+linked to the upstream issue, and retire it after validating the upstream fix
+on Windows and Ubuntu. Shared optical choices, such as the 15px Win32 and 14px
+GTK4 font sizes, are adapter calibration. Discuss adoption of the full adapter
+with the Winio maintainers as a separate proposal.
+
 ## Verify the first generated form
 
 1. Run the [adapter unit and desktop checks](README.md#verify) on Windows and
