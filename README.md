@@ -1,4 +1,4 @@
-# PaperDesk Winio adapter
+# winio-adapter
 
 This Rust library gives Slint applications the calibrated native controls used
 by PaperDesk on Windows and GTK4 Linux. Use Winio controls for the generated
@@ -8,6 +8,8 @@ that exercises both paths without a scanner or a PaperDesk installation.
 
 For the Slint RAD designer's generator, build settings, and first test project,
 see [the RAD designer handoff](RAD-DESIGNER-HANDOFF.md).
+
+See [the shared review workflow](CONTRIBUTING.md) to submit adapter changes.
 
 ## Add it to a generated project
 
