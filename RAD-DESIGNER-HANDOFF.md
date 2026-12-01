@@ -7,8 +7,8 @@ forms.
 
 ## Get the adapter
 
-- Private repository `kevin7du-cpu/paperdesk-winio-adapter`
-- Adapter version [`v0.1.0`](https://github.com/kevin7du-cpu/paperdesk-winio-adapter/tree/v0.1.0)
+- Adapter repository `kevin7du-cpu/winio-adapter`
+- Adapter version [`v0.1.0`](https://github.com/kevin7du-cpu/winio-adapter/tree/v0.1.0)
 - [Adapter README and test commands](README.md)
 
 Keep Winio `0.13.0-beta.3`, its Win32 and GTK4 backends `0.7.0-beta.3`, and Slint
@@ -36,8 +36,7 @@ is created.
 ## Wire the generated app
 
 Put this optional dependency in the generated application's Cargo manifest.
-The build environment needs access to the private repository. For a project
-from the ZIP, place the extracted crate in `crates/paperdesk-winio-adapter` and
+For a project that uses a local adapter copy, place the extracted crate in `crates/paperdesk-winio-adapter` and
 use a Cargo `path` dependency in the same target section.
 
 ```toml
@@ -45,7 +44,7 @@ use a Cargo `path` dependency in the same target section.
 native-automatic = ["dep:paperdesk-winio-adapter"]
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-paperdesk-winio-adapter = { git = "https://github.com/kevin7du-cpu/paperdesk-winio-adapter.git", tag = "v0.1.0", optional = true }
+paperdesk-winio-adapter = { git = "https://github.com/kevin7du-cpu/winio-adapter.git", tag = "v0.1.0", optional = true }
 ```
 
 1. Use one form definition. Generate the Slint component and its model and
@@ -70,75 +69,9 @@ platform apply its display scaling.
 
 ## Contribute calibration fixes
 
-Use the [private PaperDesk Winio adapter repository](https://github.com/kevin7du-cpu/paperdesk-winio-adapter)
-as the source for shared calibration. The adapter owns the
-[logical sizing defaults](src/calibration.rs),
-[Win32 control sizing and fonts](src/platform/windows_controls.rs), and
-[GTK4 styling and layout hooks](src/platform/gtk.rs). A fix discovered in
-a generated app can become a pull request to this repo. If the reporter needs
-repo access, ask the owner to grant it or forward the reproduction.
-
-| What changed | Where to send it |
-|---|---|
-| A font, DPI, padding, or dropdown fix that benefits other apps using the adapter | Review the changes and approve a pull request to the private adapter repository. |
-| A size or spacing choice specific to one form | Change that application's form definition or layout. |
-| A bug reproducible in Winio's native backend with a small standalone Winio app | Check [Winio's upstream issues](https://github.com/compio-rs/winio/issues). Submit a focused issue with the reproduction, or a pull request with the fix and a regression test. |
-
-### Review and approve a contribution
-
-Add **Review adapter changes** to the RAD designer's development tools. A
-shared command can offer the same workflow in other projects. When the
-developer runs it, or when an opt-in developer hook triggers it, compare the
-editable adapter copy with the pinned adapter version. Include added, changed,
-and deleted adapter files. Compare against the original snapshot for a copy
-extracted from the ZIP.
-
-Capture the proposed change as a local patch or commit. Show the adapter
-version and base revision, changed files, diff, available test results, and the
-destination `kevin7du-cpu/paperdesk-winio-adapter`. Ask **Submit these adapter
-changes for review?** and offer both choices.
-
-- **Submit pull request** — On approval, use the exact reviewed snapshot to
-  prepare a contribution branch. Check that its proposed pull request diff
-  matches the approved preview. If the base or proposed changes have changed,
-  show the new diff and ask again before uploading it. Push the branch, open a
-  pull request into the private repo's `main` branch, and share its link.
-- **Keep local** — Preserve the edits in the working copy. Treat closing or
-  dismissing the prompt as this choice. The developer can review and submit
-  the changes later.
-
-Use this prompt when developing or exporting an app with edits to its adapter
-copy. Installed apps use the adapter included in their build. Approval covers
-the displayed diff and the private adapter repository. A public Winio issue
-or pull request requires its own approval.
-
-### Land a shared fix
-
-1. Reproduce the problem with the adapter's calibrated form example or a
-   small form. Record the OS and backend, UI mode, display scaling, adapter
-   and Winio versions, and expected and observed behavior.
-2. Add a regression check and run the relevant [adapter tests](README.md#verify)
-   on Windows and Ubuntu. Include the results when using the approval step
-   above to submit the pull request.
-3. After review and merge, bump the adapter version in `Cargo.toml` and
-   regenerate the standalone `Cargo.lock`. Release the adapter and calibration
-   together from that revision. Tag it, for example `v0.1.1` for a compatible fix,
-   and build the ZIP from the same revision. Update the RAD designer template's
-   adapter pin and each consuming app's dependency and lockfile when adopting
-   the release. Refresh any local copies from that release. Existing generated
-   apps pick up the change when their dependency is updated and the app is
-   rebuilt.
-
-### Decide when to send a fix to Winio
-
-If a control reports an incorrect size or loses an event, try to reproduce it
-using Winio directly with the same backend and version. Check a current upstream
-build if practical. Include the smallest standalone example, backend, display
-scale, and steps in the upstream report. Keep any temporary adapter workaround
-linked to the upstream issue, and retire it after validating the upstream fix
-on Windows and Ubuntu. Shared optical choices, such as the 15px Win32 and 14px
-GTK4 font sizes, are adapter calibration. Discuss adoption of the full adapter
-with the Winio maintainers as a separate proposal.
+Use the [shared review workflow](CONTRIBUTING.md) for adapter changes that
+benefit other projects. Keep form-specific layout edits in the application's
+form definition. A standalone fix for upstream Winio needs separate approval.
 
 ## Verify the first generated form
 
