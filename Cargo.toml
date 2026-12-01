@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 name = "paperdesk-winio-adapter"
-version = "0.1.0"
+version = "0.1.1"
 build = false
 publish = false
 autolib = false
