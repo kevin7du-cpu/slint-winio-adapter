@@ -51,7 +51,7 @@ fn assert_styles(editor: &RichEdit) -> Result<()> {
 
 #[cfg(target_os = "macos")]
 fn edit_native_text(window: &slint_winio_adapter::native::Window) -> Result<()> {
-    use objc2_app_kit::{NSAccessibility, NSScrollView, NSTextView};
+    use objc2_app_kit::{NSAccessibility, NSScrollView, NSTextInputClient, NSTextView};
     use objc2_foundation::{NSRange, NSString};
     use slint_winio_adapter::winio::handle::AsContainer;
 
@@ -79,9 +79,10 @@ fn edit_native_text(window: &slint_winio_adapter::native::Window) -> Result<()> 
     if !native.makeFirstResponder(Some(&editor)) {
         return Err("Native AppKit Rich Edit could not take focus".into());
     }
-    editor.setSelectedRange(NSRange::new(editor.string().length(), 0));
-    // SAFETY: A native NSString is valid input to the focused NSTextView.
-    unsafe { editor.insertText(NSString::from_str("!").as_ref()) };
+    let insertion = NSRange::new(editor.string().length(), 0);
+    editor.setSelectedRange(insertion);
+    // SAFETY: The focused text view accepts an NSString and the insertion is at its end.
+    unsafe { editor.insertText_replacementRange(NSString::from_str("!").as_ref(), insertion) };
     Ok(())
 }
 

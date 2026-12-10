@@ -257,7 +257,7 @@ pub(crate) fn focus_window(window: &native::Window) {
         SetForegroundWindow(hwnd);
     }
 }
-pub fn set_modal(parent: &mut native::Window, on: bool) -> Result<()> {
+pub fn set_modal(parent: &native::Window, on: bool) -> Result<()> {
     // The parent belongs to this UI thread; it remains alive until the dialog closes.
     unsafe {
         let hwnd = parent.as_window().as_win32();
@@ -370,36 +370,6 @@ fn centered_origin(work: RECT, window: RECT) -> (i32, i32) {
     let x = work.left + ((work.right - work.left - (window.right - window.left)) / 2).max(0);
     let y = work.top + ((work.bottom - work.top - (window.bottom - window.top)) / 2).max(0);
     (x, y)
-}
-
-#[cfg(test)]
-mod centering_tests {
-    use super::*;
-
-    #[test]
-    fn centers_using_monitor_work_area_and_popup_outer_size() {
-        let work = RECT {
-            left: -1600,
-            top: 40,
-            right: 0,
-            bottom: 900,
-        };
-        let popup = RECT {
-            left: 100,
-            top: 100,
-            right: 420,
-            bottom: 220,
-        };
-        assert_eq!(centered_origin(work, popup), (-960, 410));
-
-        // An oversized window still starts within the work area.
-        let oversized = RECT {
-            right: 1800,
-            bottom: 1000,
-            ..RECT::default()
-        };
-        assert_eq!(centered_origin(work, oversized), (-1600, 40));
-    }
 }
 
 pub struct CanvasEvents(Option<(windows_sys::Win32::Foundation::HWND, Box<Sender<HostEvent>>)>);
@@ -518,5 +488,35 @@ pub async fn wait_timer(delay: Option<std::time::Duration>) -> Result<()> {
         Ok(())
     } else {
         std::future::pending().await
+    }
+}
+
+#[cfg(test)]
+mod centering_tests {
+    use super::*;
+
+    #[test]
+    fn centers_using_monitor_work_area_and_popup_outer_size() {
+        let work = RECT {
+            left: -1600,
+            top: 40,
+            right: 0,
+            bottom: 900,
+        };
+        let popup = RECT {
+            left: 100,
+            top: 100,
+            right: 420,
+            bottom: 220,
+        };
+        assert_eq!(centered_origin(work, popup), (-960, 410));
+
+        // An oversized window still starts within the work area.
+        let oversized = RECT {
+            right: 1800,
+            bottom: 1000,
+            ..RECT::default()
+        };
+        assert_eq!(centered_origin(work, oversized), (-1600, 40));
     }
 }
