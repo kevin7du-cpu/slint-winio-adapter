@@ -1,5 +1,5 @@
 //! Standalone Slint color regression using the same renderer checks as PaperDesk.
-use paperdesk_winio_adapter::{
+use slint_winio_adapter::{
     Graphics, Result, Viewer, native, platform,
     rendering::Surface,
     slint::{self, ComponentHandle},

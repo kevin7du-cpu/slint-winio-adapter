@@ -31,19 +31,19 @@ starting files for its post-commit review.
     winio-adapter-review install-copy-hook /path/to/adapter /path/to/starting-baseline
 
 The review includes the base revision, changed files, exact patch, and
-[public GitHub destination](https://github.com/kevin7du-cpu/winio-adapter).
+[public GitHub destination](https://github.com/kevin7du-cpu/slint-winio-adapter).
 The terminal asks you to press Enter when both input and output are interactive.
 
 ## RAD Studio
 
 Studio records the starting adapter files when exporting a Native Automatic
-project. Use **Tools â†’ Review Winio Adapter Changes** and select the adapter
+project. Use **Tools â†’ Review Slint Winio Adapter Changes** and select the adapter
 working copy or the native export folder after editing. Studio shows and saves
 the patch in its per-user winio-adapter-will-call folder. An external command
 or hook can also send its review to Studio by supplying
 **--studio-queue /absolute/path/to/winio-adapter-will-call**.
 
-Use **Tools â†’ Submit back Winio Adapter Changes** to review a queued patch and
+Use **Tools â†’ Submit back Slint Winio Adapter Changes** to review a queued patch and
 submit a pull request. Studio uses Git and curl with the configured GitHub Git
 credential helper and contributor write access to the public repository. If
 the proposed diff changes against main, Studio shows it again for approval.

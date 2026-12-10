@@ -229,7 +229,7 @@ impl Control {
         }
         Ok(())
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(not(windows))]
     pub async fn wait_event(&self) {
         match self {
             Self::Button(w) => w.wait_click().await,
@@ -243,6 +243,10 @@ impl Control {
     #[cfg(target_os = "linux")]
     pub fn gtk_widget(&self) -> gtk4::Widget {
         each!(self, w => w.as_widget().to_gtk().clone())
+    }
+    #[cfg(target_os = "macos")]
+    pub fn appkit_view(&self) -> objc2::rc::Retained<objc2_app_kit::NSView> {
+        each!(self, w => w.as_widget().as_app_kit().clone())
     }
     #[cfg(windows)]
     pub fn hwnd(&self) -> windows_sys::Win32::Foundation::HWND {

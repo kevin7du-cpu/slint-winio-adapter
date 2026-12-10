@@ -1,8 +1,8 @@
-use paperdesk_winio_adapter::{Node, Result};
+use slint_winio_adapter::{Node, Result};
 
 #[cfg(windows)]
 pub fn open(quality: &Node) -> Result<()> {
-    use paperdesk_winio_adapter::calibration::{BODY_FONT_PX, win32::FIELD_MIN_HEIGHT};
+    use slint_winio_adapter::calibration::{BODY_FONT_PX, win32::FIELD_MIN_HEIGHT};
     use windows_sys::Win32::{
         Foundation::RECT,
         Graphics::Gdi::{GetObjectW, LOGFONTW},
@@ -119,5 +119,49 @@ pub fn select(quality: &Node, apply: &Node) -> Result<()> {
         .downcast::<gtk4::Button>()
         .map_err(|_| "Missing GTK button")?;
     button.emit_clicked();
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub fn open(quality: &Node) -> Result<()> {
+    use objc2_app_kit::NSComboBox;
+
+    let combo = quality
+        .control()?
+        .borrow()
+        .appkit_view()
+        .downcast::<NSComboBox>()
+        .map_err(|_| "Missing AppKit combo box")?;
+    let size = combo.frame().size;
+    if combo.isHidden() || combo.window().is_none() || size.width < 100. || size.height < 30. {
+        return Err("AppKit combo box does not fit the calibrated layout".into());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub fn select(quality: &Node, apply: &Node) -> Result<()> {
+    use objc2_app_kit::{NSButton, NSComboBox, NSComboBoxSelectionDidChangeNotification};
+    use objc2_foundation::NSNotificationCenter;
+    let combo = quality
+        .control()?
+        .borrow()
+        .appkit_view()
+        .downcast::<NSComboBox>()
+        .map_err(|_| "Missing AppKit combo box")?;
+    let button = apply
+        .control()?
+        .borrow()
+        .appkit_view()
+        .downcast::<NSButton>()
+        .map_err(|_| "Missing AppKit push button")?;
+    // Programmatic selection does not guarantee a delegate callback. Posting
+    // the matching native notification tests delivery through Winio's delegate.
+    unsafe {
+        combo.selectItemAtIndex(1);
+        NSNotificationCenter::defaultCenter()
+            .postNotificationName_object(NSComboBoxSelectionDidChangeNotification, Some(&combo));
+        button.performClick(None);
+    }
     Ok(())
 }

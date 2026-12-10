@@ -7,3 +7,10 @@ pub use gtk::*;
 mod windows;
 #[cfg(windows)]
 pub use windows::*;
+#[cfg(target_os = "macos")]
+mod appkit;
+#[cfg(windows)]
+#[path = "platform/windows_scroll.rs"]
+pub(crate) mod windows_scroll;
+#[cfg(target_os = "macos")]
+pub use appkit::*;

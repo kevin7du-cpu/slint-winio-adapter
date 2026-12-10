@@ -1,7 +1,7 @@
 //! Shared control/model bindings; native notifications are checked against the
 //! model so programmatic reflection cannot become a user edit.
 use super::{Result, controls::Control, layout::Node, native, platform};
-#[cfg(target_os = "linux")]
+#[cfg(not(windows))]
 use futures_util::{FutureExt, future::select_all};
 use slint::Model;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
@@ -59,6 +59,7 @@ pub struct Bindings<U> {
     nodes: RefCell<HashMap<&'static str, Node>>,
     events: RefCell<Vec<(&'static str, Node, Handler<U>)>>,
     reflections: RefCell<Vec<Reflection<U>>>,
+    image_lists: RefCell<Vec<crate::image_list::ImageList>>,
     conditions: RefCell<Vec<(Node, Condition<U>)>>,
     error: RefCell<Option<String>>,
     scope: &'static str,
@@ -72,6 +73,7 @@ impl<U: 'static> Bindings<U> {
             nodes: RefCell::new(HashMap::new()),
             events: RefCell::new(Vec::new()),
             reflections: RefCell::new(Vec::new()),
+            image_lists: RefCell::default(),
             conditions: RefCell::new(Vec::new()),
             error: RefCell::new(None),
             scope,
@@ -284,6 +286,32 @@ impl<U: 'static> Bindings<U> {
             .push(Box::new(move |ui| copy.set_text(get(ui).as_str())));
         node
     }
+    pub fn reflect_text(&self, node: &Node, get: impl Fn(&U) -> &'static str + 'static) {
+        let node = node.clone();
+        self.reflections
+            .borrow_mut()
+            .push(reflect_changed(get, move |text| node.set_text(text)));
+    }
+    /// Reflect a generated form value into a native date widget when it changes.
+    pub fn retain_image_list(&self, images: crate::image_list::ImageList) {
+        self.image_lists.borrow_mut().push(images);
+    }
+
+    pub fn reflect_date(
+        &self,
+        control: &crate::dates::DateControl,
+        with_time: bool,
+        get: fn(&U) -> slint::SharedString,
+    ) {
+        let control = control.clone();
+        self.reflections.borrow_mut().push(reflect_changed(get, move |value| {
+            let value = crate::dates::CivilDateTime::parse_iso(value.as_str(), with_time)?;
+            if value != control.value()? {
+                control.set_value(value)?;
+            }
+            Ok(())
+        }));
+    }
     pub fn sensitive(&self, node: &Node, condition: Condition<U>) {
         self.conditions.borrow_mut().push((node.clone(), condition));
     }
@@ -354,7 +382,7 @@ impl<U: 'static> Bindings<U> {
                 std::future::pending().await
             }
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(not(windows))]
         {
             let entries = self.events.borrow();
             let handles = entries

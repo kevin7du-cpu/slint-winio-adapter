@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.95"
-name = "paperdesk-winio-adapter"
+name = "slint-winio-adapter"
 version = "0.1.1"
 build = false
 publish = false
@@ -21,13 +21,41 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Calibrated Winio native controls and a Slint viewer host for Win32 and GTK4"
+description = "Calibrated Winio native controls and a Slint viewer host for Win32, AppKit, and GTK4"
 readme = "README.md"
 license = "GPL-3.0-only"
 
 [lib]
-name = "paperdesk_winio_adapter"
+name = "slint_winio_adapter"
 path = "src/lib.rs"
+
+[[example]]
+name = "animation"
+path = "examples/animation.rs"
+
+[[example]]
+name = "combo_box_ex"
+path = "examples/combo_box_ex.rs"
+
+[[example]]
+name = "flat_scroll"
+path = "examples/flat_scroll.rs"
+
+[[example]]
+name = "pager"
+path = "examples/pager.rs"
+
+[[example]]
+name = "property_sheet"
+path = "examples/property_sheet.rs"
+
+[[example]]
+name = "rebar"
+path = "examples/rebar.rs"
+
+[[example]]
+name = "rich_edit"
+path = "examples/rich_edit.rs"
 
 [[example]]
 name = "calibrated_form"
@@ -37,11 +65,41 @@ path = "examples/calibrated_form.rs"
 name = "viewer_colors"
 path = "examples/viewer_colors.rs"
 
+[[example]]
+name = "multi_window"
+path = "examples/multi_window.rs"
+
+[dependencies.pollster]
+version = "=0.4.0"
+
+# Winio's beta crates can otherwise resolve newer, incompatible beta APIs
+# when this path dependency is used with the Studio workspace lockfile.
+[dependencies.winio-elm]
+version = "=0.7.0-beta.3"
+default-features = false
+
+[dependencies.winio-layout]
+version = "=0.4.0-beta.1"
+default-features = false
+
+[dependencies.winio-primitive]
+version = "=0.3.0-beta.2"
+default-features = false
+
+[dependencies.winio-ui-stub]
+version = "=0.2.0-beta.3"
+default-features = false
+
+[dependencies.winio-wgpu]
+version = "=0.1.0-beta.1"
+default-features = false
+
 [dependencies.async-channel]
 version = "=2.5.0"
 
 [dependencies.futures-util]
-version = "=0.3.32"
+# A generated workspace may resolve a newer compatible futures patch.
+version = "0.3.32"
 
 [dependencies.image]
 version = "=0.25.10"
@@ -54,11 +112,23 @@ features = [
     "std",
     "compat-1-18",
     "accessibility",
+    "raw-window-handle-06",
     "renderer-femtovg-wgpu",
     "renderer-software",
     "unstable-wgpu-30",
 ]
 default-features = false
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+objc2 = "=0.6.5"
+objc2-app-kit = "=0.3.2"
+objc2-foundation = "=0.3.2"
+winio = { version = "=0.13.0-beta.3", default-features = false, features = ["app-kit", "wgpu"] }
+winio-ui-app-kit = { version = "=0.7.0-beta.3", features = ["wgpu"] }
+
+[target."cfg(windows)".dependencies.raw-window-handle]
+version = "=0.6.2"
 
 [target.'cfg(target_os = "linux")'.dependencies.gtk4]
 version = "=0.11.5"
@@ -79,6 +149,10 @@ features = ["wgpu"]
 [target."cfg(windows)".dependencies.async-io]
 version = "=2.6.0"
 
+[target."cfg(windows)".dependencies.winio-ui-windows-common]
+version = "=0.8.0-beta.3"
+default-features = false
+
 [target."cfg(windows)".dependencies.windows-sys]
 version = "=0.61.2"
 features = [
@@ -88,6 +162,7 @@ features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
     "Win32_System_Threading",
+    "Win32_System_LibraryLoader",
     "Win32_UI_Shell",
     "Win32_UI_Controls",
     "Win32_UI_Accessibility",

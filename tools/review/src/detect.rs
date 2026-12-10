@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use uuid::Uuid;
 
-pub const DESTINATION: &str = "https://github.com/kevin7du-cpu/winio-adapter";
+pub const DESTINATION: &str = "https://github.com/kevin7du-cpu/slint-winio-adapter";
 pub const PATCH_OPTIONS: &[&str] = &[
     "--no-color",
     "--no-ext-diff",

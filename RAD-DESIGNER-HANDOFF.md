@@ -1,14 +1,13 @@
 # Slint RAD designer handoff
 
-Use the calibrated PaperDesk adapter to add **Native Automatic** to the RAD
+Use the calibrated Slint Winio Adapter to add **Native Automatic** to the RAD
 designer's generated apps. Keep **Uniform** available. Start with one generated
-form on Windows and Ubuntu before changing how the rest of the designer exports
-forms.
+form on Windows, macOS, and Ubuntu before expanding to other forms.
 
 ## Get the adapter
 
-- Adapter repository `kevin7du-cpu/winio-adapter`
-- Adapter version [`v0.1.0`](https://github.com/kevin7du-cpu/winio-adapter/tree/v0.1.0)
+- Adapter repository `kevin7du-cpu/slint-winio-adapter`
+- Original integration tag [`v0.1.0`](https://github.com/kevin7du-cpu/slint-winio-adapter/tree/v0.1.0)
 - [Adapter README and test commands](README.md)
 
 Keep Winio `0.13.0-beta.3`, its Win32 and GTK4 backends `0.7.0-beta.3`, and Slint
@@ -21,10 +20,10 @@ The adapter retains PaperDesk's GPL-3.0-only license. [License text](LICENSE)
 - **Uniform** — Slint draws the entire interface for a consistent appearance
   across operating systems. Keep the existing generated Slint launcher.
 - **Native Automatic** — The app uses supported native controls and Slint draws
-  the rest. Enable this on Windows and GTK4 Linux. On a platform without a
-  supported backend, build the Uniform edition and report that selection.
+  the rest. Enable this on Win32, AppKit on macOS, and GTK4 Linux.
+  On other targets, build the Uniform edition and report that selection.
 - **Advanced Graphics** — Keep this independent of the application UI mode.
-  Default to **Automatic**. The adapter's `Graphics::Automatic` prefers hardware
+  The adapter's `Graphics::Automatic` prefers hardware
   wgpu and can fall back to software. Preserve the existing Uniform renderer
   selection path.
 
@@ -36,22 +35,22 @@ is created.
 ## Wire the generated app
 
 Put this optional dependency in the generated application's Cargo manifest.
-For a project that uses a local adapter copy, place the extracted crate in `crates/paperdesk-winio-adapter` and
+For a project that uses a local adapter copy, place the extracted crate in `crates/slint-winio-adapter` and
 use a Cargo `path` dependency in the same target section.
 
 ```toml
 [features]
-native-automatic = ["dep:paperdesk-winio-adapter"]
+native-automatic = ["dep:slint-winio-adapter"]
 
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-paperdesk-winio-adapter = { git = "https://github.com/kevin7du-cpu/winio-adapter.git", tag = "v0.1.0", optional = true }
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+slint-winio-adapter = { path = "crates/slint-winio-adapter", optional = true }
 ```
 
 1. Use one form definition. Generate the Slint component and its model and
    callbacks as usual. For Native Automatic, also generate the native controls
    that fit the native region and bind them to the same model and actions.
    Give each native control a stable, unique ID within the form.
-2. For Native Automatic, call `paperdesk_winio_adapter::run` on the GUI thread.
+2. For Native Automatic, call `slint_winio_adapter::run` on the GUI thread.
    Pass `Options`, the Slint component constructor, and a closure that builds
    the native region using `Bindings<U>` and `Node`. Use the
    [calibrated form example](examples/calibrated_form.rs) as the template. Gate
@@ -62,6 +61,8 @@ paperdesk-winio-adapter = { git = "https://github.com/kevin7du-cpu/winio-adapter
    native region above it. If a form needs unsupported interleaving inside
    a layout, keep that layout in Slint. Native dialogs use separate Winio
    windows through the lower-level API described in the [README](README.md).
+
+Existing v0.1.0 and v0.1.1 tags retain the original Cargo package name.
 
 Use the adapter's measured sizes, font calibration, and dropdown geometry. The
 existing Windows and GTK4 sizes are expressed in logical units. Let each

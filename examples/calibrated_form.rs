@@ -2,7 +2,7 @@
 #[path = "calibrated_form/probe.rs"]
 mod probe;
 
-use paperdesk_winio_adapter::{
+use slint_winio_adapter::{
     Bindings, Graphics, Node, Options, Result, platform, run,
     slint::{self, ComponentHandle},
     winio::primitive::Size,
@@ -40,7 +40,7 @@ fn main() -> Result<()> {
     } else if std::env::args().any(|arg| arg == "--wgpu") {
         Graphics::Wgpu
     } else {
-        Graphics::Automatic
+        Graphics::Wgpu
     };
     let outcome = Rc::new(RefCell::new(None));
     let report = outcome.clone();

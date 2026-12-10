@@ -1,15 +1,13 @@
-# winio-adapter
+# Slint Winio Adapter
 
 This Rust library gives Slint applications the calibrated native controls used
-by PaperDesk on Windows and GTK4 Linux. Use Winio controls for the generated
+by RAD Studio and PaperDesk. The adapter supports Win32, AppKit, and GTK4.
+Use Winio controls for the generated
 toolbar and simple fields, and use the embedded Slint component for grids,
 previews, and other complex UI. The library includes a small generated form
 that exercises both paths without a scanner or a PaperDesk installation.
 
-For the Slint RAD designer's generator, build settings, and first test project,
-see [the RAD designer handoff](RAD-DESIGNER-HANDOFF.md).
-
-See [the shared review workflow](CONTRIBUTING.md) to submit adapter changes.
+See [the RAD designer handoff](RAD-DESIGNER-HANDOFF.md) and [the shared review workflow](CONTRIBUTING.md).
 
 ## Add it to a generated project
 
@@ -19,14 +17,14 @@ wire the dependency into a Cargo feature:
 
 ```toml
 [features]
-native-automatic = ["dep:paperdesk-winio-adapter"]
+native-automatic = ["dep:slint-winio-adapter"]
 
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-paperdesk-winio-adapter = { path = "crates/paperdesk-winio-adapter", optional = true }
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+slint-winio-adapter = { path = "crates/slint-winio-adapter", optional = true }
 ```
 
 Keep a single definition of each form in the designer. For Native Automatic,
-generate a Rust call to `paperdesk_winio_adapter::run`. Pass the Slint component
+generate a Rust call to `slint_winio_adapter::run`. Pass the Slint component
 constructor and a closure that builds a `Node` using `Bindings`. Bind native
 fields to the same generated Slint properties and callbacks used by the rest
 of the application. For Uniform, launch the normal generated Slint window. If
@@ -58,8 +56,8 @@ business logic and PDF editing are application consumers of this library.
 
 - Winio `0.13.0-beta.3`, Win32 and GTK4 backends `0.7.0-beta.3`, Slint
   `1.18.1`, and wgpu 30 through Slint's pinned renderer API.
-- Rust 1.95 or newer, the Windows native build toolchain, or GTK 4.16+
-  development files and pkg-config on Linux. For the Linux GPU mode install
+- Rust 1.95 or newer, the MSVC build tools on Windows, the Xcode command-line
+  tools on macOS, or GTK 4.16+ development files and pkg-config on Linux. For the Linux GPU mode install
   Vulkan and a working driver. The example accepts `--software`.
 - Windows uses a normal-weight system face at 15 logical px, scaled for the
   window DPI, with calibrated field and button minimums, dropdown row/list
@@ -73,14 +71,13 @@ business logic and PDF editing are application consumers of this library.
 - The Slint rendering bridge preserves color across Win32 sRGB and GTK4 UNORM
   surfaces, and retries temporarily unavailable surfaces without a busy loop.
 
-Native fonts and DPI can vary by machine. The checked-in calibration is the
-Windows and Ubuntu GNOME reference. Compare generated forms with long labels,
+Native fonts and DPI can vary by machine. Compare generated forms with long labels,
 desktop scaling, keyboard navigation, and dropdown popup geometry.
 
 ## Verify
 
-Run these commands from the extracted library directory. From the PaperDesk
-workspace root, add `-p paperdesk-winio-adapter` to each command.
+From the extracted library directory, or a workspace that includes the crate with
+`-p slint-winio-adapter`:
 
 ```sh
 cargo test --locked --all-targets
@@ -91,9 +88,8 @@ cargo run --locked --example viewer_colors -- --software software-colors
 cargo run --locked --example viewer_colors -- --wgpu gpu-colors
 ```
 
-The desktop checks need an interactive Windows or GTK4 session. They measure
-the dropdown on the actual OS, open its list, change the selection, and check
-that both its selection and a native button click reach the Slint component.
+The desktop checks need an interactive session. The calibrated form checks
+native button and selection callback delivery to the Slint component.
 The color fixture checks a known blue against the software renderer or both
 GPU texture formats. Give it a fresh directory for the resulting readbacks.
 Unit tests cover measured layout, change-only model reflection, bounded

@@ -132,7 +132,7 @@ fn display(review: Option<detect::Review>, studio_queue: Option<&Path>) -> Resul
         return Ok(());
     };
     println!(
-        "Winio Adapter {}\nGitHub destination {}\n\nChanged files\n{}\n\n{}",
+        "Slint Winio Adapter {}\nGitHub destination {}\n\nChanged files\n{}\n\n{}",
         review.base,
         detect::DESTINATION,
         review.files,

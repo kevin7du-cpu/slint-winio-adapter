@@ -9,6 +9,8 @@ pub const BODY_FONT_PX: u32 = 14;
 pub const BODY_FONT_PX: u32 = 15;
 pub const FIELD_LABEL_MIN_WIDTH: f64 = 122.;
 pub const FIELD_GAP: f64 = 8.;
+#[cfg(target_os = "macos")]
+pub const FIELD_MIN_HEIGHT: f64 = 34.;
 
 // GTK supplies themed minimums. Winio's Win32 beta reports near-bare text
 // extents, so its adapter needs explicit padding and minimum control sizes.

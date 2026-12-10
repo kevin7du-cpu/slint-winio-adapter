@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const REPOSITORY: &str = "kevin7du-cpu/winio-adapter";
+const REPOSITORY: &str = "kevin7du-cpu/slint-winio-adapter";
 const GITHUB_API: &str = "https://api.github.com";
 
 pub enum Outcome {
@@ -359,7 +359,7 @@ pub fn submit(approved: &Review) -> Result<Outcome, String> {
         || repo["archived"].as_bool() != Some(false)
     {
         return Err(
-            "The public winio-adapter repository must be available with contributor write access."
+            "The public slint-winio-adapter repository must be available with contributor write access."
                 .into(),
         );
     }

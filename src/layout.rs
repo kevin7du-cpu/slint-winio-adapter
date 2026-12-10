@@ -1,5 +1,5 @@
 //! Shared composition using Winio's measured StackPanel and Grid layouts.
-use super::{Result, controls::Control};
+use super::{Result, controls::Control, widget_layout::WidgetLayout};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -30,10 +30,13 @@ struct Data {
     visible: Cell<bool>,
     applied_visibility: Cell<Option<bool>>,
     applied_enabled: Cell<Option<bool>>,
+    native_enabled: Cell<bool>,
+    native_host_enabled: Cell<bool>,
     min_width: Cell<f64>,
 }
 enum Kind {
     Widget(Rc<RefCell<Control>>),
+    NativeWidget(Rc<dyn WidgetLayout>),
     Stack {
         orient: Orient,
         spacing: f64,
@@ -48,6 +51,7 @@ enum Kind {
         frame: Node,
         content: Node,
     },
+    Positioned(RefCell<Vec<(Node, Rect)>>),
     Space(Size),
 }
 impl Node {
@@ -59,8 +63,13 @@ impl Node {
             visible: Cell::new(true),
             applied_visibility: Cell::new(None),
             applied_enabled: Cell::new(None),
+            native_enabled: Cell::new(true),
+            native_host_enabled: Cell::new(true),
             min_width: Cell::new(0.),
         }))
+    }
+    pub(crate) fn native_widget(widget: Rc<dyn WidgetLayout>) -> Self {
+        Self::new(Kind::NativeWidget(widget))
     }
     pub fn widget(control: Control) -> Self {
         Self::new(Kind::Widget(Rc::new(RefCell::new(control))))
@@ -68,6 +77,17 @@ impl Node {
     pub fn space(size: Size) -> Self {
         Self::new(Kind::Space(size))
     }
+    /// A region with authored logical positions and toolkit-measured minimums.
+    pub fn positioned() -> Self {
+        Self::new(Kind::Positioned(RefCell::new(Vec::new())))
+    }
+
+    pub fn place(&self, node: &Node, rect: Rect) {
+        if let Kind::Positioned(children) = &self.0.kind {
+            children.borrow_mut().push((node.clone(), rect));
+        }
+    }
+
     pub fn column(spacing: f64) -> Self {
         Self::stack(Orient::Vertical, spacing)
     }
@@ -122,12 +142,35 @@ impl Node {
         {
             c.borrow_mut().set_enabled(enabled)?;
             self.0.applied_enabled.set(Some(enabled));
+        } else if let Kind::NativeWidget(widget) = &self.0.kind {
+            self.0.native_enabled.set(enabled);
+            self.apply_native_enabled(widget)?;
         }
         for child in self.children() {
             child.set_sensitive(enabled)?;
         }
         Ok(())
     }
+    fn apply_native_enabled(&self, widget: &Rc<dyn WidgetLayout>) -> Result<()> {
+        let enabled = self.0.native_enabled.get() && self.0.native_host_enabled.get();
+        if self.0.applied_enabled.get() != Some(enabled) {
+            widget.set_enabled(enabled)?;
+            self.0.applied_enabled.set(Some(enabled));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_native_host_enabled(&self, enabled: bool) -> Result<()> {
+        if let Kind::NativeWidget(widget) = &self.0.kind {
+            self.0.native_host_enabled.set(enabled);
+            self.apply_native_enabled(widget)?;
+        }
+        for child in self.children() {
+            child.set_native_host_enabled(enabled)?;
+        }
+        Ok(())
+    }
+
     pub fn set_visible(&self, visible: bool) -> Result<()> {
         self.0.visible.set(visible);
         if let Kind::Widget(c) = &self.0.kind
@@ -135,17 +178,52 @@ impl Node {
         {
             c.borrow_mut().set_visible(visible)?;
             self.0.applied_visibility.set(Some(visible));
+        } else if let Kind::NativeWidget(widget) = &self.0.kind
+            && self.0.applied_visibility.get() != Some(visible)
+        {
+            widget.set_visible(visible)?;
+            self.0.applied_visibility.set(Some(visible));
         }
         for child in self.children() {
             child.set_visible(visible)?;
         }
         Ok(())
     }
+    fn collect_native_widgets(&self, widgets: &mut Vec<Rc<dyn WidgetLayout>>) {
+        if let Kind::NativeWidget(widget) = &self.0.kind {
+            widgets.push(widget.clone());
+        }
+        for child in self.children() {
+            child.collect_native_widgets(widgets);
+        }
+    }
+
+    pub(crate) async fn wait_native_change(&self) -> Rc<dyn WidgetLayout> {
+        let mut widgets = Vec::new();
+        self.collect_native_widgets(&mut widgets);
+        if widgets.is_empty() {
+            return std::future::pending().await;
+        }
+        let listeners = widgets.iter().map(|widget| widget.wait_changed());
+        let (_, index, pending) = futures_util::future::select_all(listeners).await;
+        drop(pending);
+        widgets[index].clone()
+    }
+
     pub fn bounds(&self) -> Rect {
         self.0.rect.get()
     }
     pub fn same_node(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn anchor_native_toolbar(&self) {
+        if let Kind::Widget(control) = &self.0.kind {
+            crate::platform::anchor_toolbar_view(&control.borrow().appkit_view());
+        }
+        for child in self.children() {
+            child.anchor_native_toolbar();
+        }
     }
     fn children(&self) -> Vec<Node> {
         match &self.0.kind {
@@ -160,6 +238,7 @@ impl Node {
                 result
             }
             Kind::Group { frame, content } => vec![frame.clone(), content.clone()],
+            Kind::Positioned(nodes) => nodes.borrow().iter().map(|(node, _)| node.clone()).collect(),
             _ => Vec::new(),
         }
     }
@@ -248,6 +327,10 @@ impl Layoutable for Node {
                         .map_err(failure)?;
                 }
             }
+            Kind::NativeWidget(widget) if previous != rect => {
+                widget.set_rect(rect.origin, rect.size).map_err(failure)?;
+            }
+            Kind::NativeWidget(_) => {}
             Kind::Stack {
                 orient, spacing, ..
             } => {
@@ -266,6 +349,15 @@ impl Layoutable for Node {
                     ),
                 ))?;
             }
+            Kind::Positioned(children) => {
+                for (node, bounds) in children.borrow().iter() {
+                    let minimum = node.min_size()?;
+                    node.clone().set_rect(Rect::new(
+                        rect.origin + bounds.origin.to_vector(),
+                        Size::new(bounds.size.width.max(minimum.width), bounds.size.height.max(minimum.height)),
+                    ))?;
+                }
+            }
             Kind::Space(_) => {}
         }
         Ok(())
@@ -273,6 +365,7 @@ impl Layoutable for Node {
     fn preferred_size(&self) -> std::result::Result<Size, LayoutFailure> {
         let mut size = match &self.0.kind {
             Kind::Widget(c) => c.borrow().preferred_size().map_err(failure)?,
+            Kind::NativeWidget(widget) => widget.preferred_size().map_err(failure)?,
             Kind::Stack {
                 orient, spacing, ..
             } => self.stack_layout(*orient, *spacing, None)?,
@@ -280,6 +373,15 @@ impl Layoutable for Node {
             Kind::Group { content, .. } => {
                 let s = content.preferred_size()?;
                 Size::new(s.width + 20., s.height + 34.)
+            }
+            Kind::Positioned(children) => {
+                let mut extent = Size::zero();
+                for (node, rect) in children.borrow().iter() {
+                    let minimum = node.min_size()?;
+                    extent.width = extent.width.max(rect.origin.x + rect.size.width.max(minimum.width));
+                    extent.height = extent.height.max(rect.origin.y + rect.size.height.max(minimum.height));
+                }
+                extent
             }
             Kind::Space(s) => *s,
         };

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 const MAX_REVIEW_SIZE: u64 = 16 * 1024 * 1024;
 
 pub const DIRECTORY: &str = "winio-adapter-will-call";
-pub const REMINDER: &str = "Please go to Tools and submit back Winio Adapter Changes to improve next version when changes are complete.";
+pub const REMINDER: &str = "Please go to Tools and submit back Slint Winio Adapter Changes to improve next version when changes are complete.";
 
 pub fn check(review: &Review) -> Result<(), String> {
     if !matches!(review.base.len(), 40 | 64)
@@ -179,7 +179,7 @@ mod tests {
         confirmed(
             &directory,
             &first,
-            "https://github.com/kevin7du-cpu/winio-adapter/pull/123",
+            "https://github.com/kevin7du-cpu/slint-winio-adapter/pull/123",
         )
         .unwrap();
         assert!(!pending(&directory, &first.id).exists());

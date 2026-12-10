@@ -2,11 +2,66 @@ use super::super::{HostEvent, Result, layout::Node, native};
 use async_channel::Sender;
 use gtk4::{gdk, glib, prelude::*};
 use slint::platform::{PointerEventButton, WindowEvent};
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 use winio::{
     handle::{AsContainer, AsWidget, AsWindow},
     primitive::Size,
 };
+#[path = "gtk_folder_picker.rs"]
+mod gtk_folder_picker;
+
+pub(crate) fn select_folder(
+    window: &native::Window,
+    title: String,
+    initial: std::path::PathBuf,
+) -> impl std::future::Future<Output = Result<Option<std::path::PathBuf>>> + use<> {
+    gtk_folder_picker::select_folder(window.as_window().to_gtk().clone(), title, initial)
+}
+
+pub(crate) fn choose_action(
+    window: &native::Window,
+    title: String,
+    detail: String,
+    buttons: [&'static str; 3],
+) -> impl std::future::Future<Output = Result<Option<usize>>> + use<> {
+    let parent = window.as_window().to_gtk().clone();
+    async move {
+        // A GTK grab suppresses compositor close requests for other windows in
+        // the group. Block the settings content while keeping those requests.
+        let content = parent.child().filter(|widget| widget.is_sensitive());
+        if let Some(widget) = &content {
+            widget.set_sensitive(false);
+        }
+        let dialog = gtk4::AlertDialog::builder()
+            .message(title)
+            .detail(detail)
+            .modal(false)
+            .buttons(buttons.to_vec())
+            .cancel_button(2)
+            .default_button(2)
+            .build();
+        let choice = dialog.choose_future(Some(&parent)).await;
+        if let Some(widget) = content {
+            widget.set_sensitive(true);
+        }
+        match choice {
+            Ok(index) => Ok(usize::try_from(index).ok()),
+            Err(error)
+                if error.matches(gtk4::DialogError::Dismissed)
+                    || error.matches(gtk4::DialogError::Cancelled)
+                    || error.matches(gtk4::gio::IOErrorEnum::Cancelled) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
 pub async fn drive<F: std::future::Future>(future: F) -> F::Output {
     future.await
 }
@@ -58,14 +113,22 @@ pub fn configure_main(window: &native::Window, minimum: Option<Size>) -> Result<
         w.set_size_request(size.width.ceil() as i32, size.height.ceil() as i32);
     }
 
-    let css = gtk4::CssProvider::new();
-    let font_size = super::super::calibration::BODY_FONT_PX;
-    css.load_from_string(&format!("{}\n.paperdesk-native-toolbar {{background:#ffffff; color:#111111;}} .paperdesk-native-toolbar label,.paperdesk-native-toolbar button,.paperdesk-native-toolbar entry {{font-family:Ubuntu,sans-serif;font-size:{font_size}px;font-weight:400;color:#111111;}} .paperdesk-native-toolbar :disabled,.paperdesk-native-toolbar :disabled label{{color:#626262;}}",SCAN_DIALOG_CSS.replace("BODY_FONT_PX", &font_size.to_string())));
-    gtk4::style_context_add_provider_for_display(
-        &WidgetExt::display(&w),
-        &css,
-        gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
+    thread_local! {
+        static CONFIGURED_DISPLAYS: RefCell<Vec<gdk::Display>> = const { RefCell::new(Vec::new()) };
+    }
+    let display = WidgetExt::display(&w);
+    CONFIGURED_DISPLAYS.with(|configured| {
+        let mut configured = configured.borrow_mut();
+        if !configured.contains(&display) {
+            let css = gtk4::CssProvider::new();
+            let font_size = super::super::calibration::BODY_FONT_PX;
+            css.load_from_string(&format!("{}\n.paperdesk-native-toolbar {{background:#ffffff; color:#111111;}} .paperdesk-native-toolbar label,.paperdesk-native-toolbar button,.paperdesk-native-toolbar entry {{font-family:Ubuntu,sans-serif;font-size:{font_size}px;font-weight:400;color:#111111;}} .paperdesk-native-toolbar :disabled,.paperdesk-native-toolbar :disabled label{{color:#626262;}}",SCAN_DIALOG_CSS.replace("BODY_FONT_PX", &font_size.to_string())));
+            gtk4::style_context_add_provider_for_display(
+                &display, &css, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+            configured.push(display);
+        }
+    });
     Ok(())
 }
 pub fn configure_dialog(window: &native::Window, parent: &native::Window) -> Result<()> {
@@ -105,9 +168,14 @@ pub fn configure_dialog_keys(window: &native::Window, primary: &Node, cancel: &N
     w.add_controller(keys);
     Ok(())
 }
+pub(crate) fn focus_window(window: &native::Window) {
+    window.as_window().to_gtk().present();
+}
 pub fn set_modal(parent: &mut native::Window, on: bool) -> Result<()> {
     let parent = parent.as_window().to_gtk();
-    parent.set_sensitive(!on);
+    if let Some(content) = parent.child() {
+        content.set_sensitive(!on);
+    }
     if !on {
         parent.present();
     }
@@ -218,6 +286,10 @@ fn connect_input(
                 .and_then(|w| w.downcast::<gtk4::DrawingArea>().ok())
         })
         .ok_or("Winio canvas did not provide its drawing area")?;
+    let sender = events.clone();
+    area.connect_map(move |_| {
+        let _ = sender.try_send(HostEvent::Resize);
+    });
     let sender = events.clone();
     area.connect_resize(move |_, _, _| {
         let _ = sender.try_send(HostEvent::Resize);

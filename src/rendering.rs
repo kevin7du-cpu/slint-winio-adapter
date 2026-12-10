@@ -4,7 +4,6 @@ use super::{Result, color, native};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Graphics {
     #[default]
-    Automatic,
     Wgpu,
     Software,
 }
@@ -80,39 +79,45 @@ pub struct Surface {
 }
 impl Surface {
     pub async fn new(window: &native::Window, choice: Graphics) -> Result<(Self, SceneRenderer)> {
-        let reason =
-            if choice != Graphics::Software {
-                match Self::gpu(window, choice).await {
-                    Ok(value) => return Ok(value),
-                    Err(e) if choice == Graphics::Automatic => format!("Automatic: {e}"),
-                    Err(e) => return Err(format!(
-                        "GPU (wgpu) could not start: {e}. Select Software or Automatic graphics."
-                    )
-                    .into()),
-                }
-            } else {
-                "selected in Advanced Graphics".into()
-            };
+        let reason = if choice == Graphics::Wgpu {
+            match Self::gpu(window).await {
+                Ok(value) => return Ok(value),
+                Err(error) => format!("wgpu unavailable: {error}"),
+            }
+        } else {
+            "selected in Advanced Graphics".to_owned()
+        };
         let renderer =
             SoftwareRenderer::new_with_repaint_buffer_type(RepaintBufferType::ReusedBuffer);
         let canvas = native::Canvas::new(window)?;
+        let description = format!("Slint software · {reason}");
+        eprintln!("RAD Winio graphics: {description}");
         Ok((
             Self {
                 canvas: Canvas::Software(Box::new(canvas)),
                 gpu: None,
                 pixels: None,
-                description: format!("Software · {reason}"),
+                description,
             },
             SceneRenderer::Software(Box::new(renderer)),
         ))
     }
-    async fn gpu(window: &native::Window, choice: Graphics) -> Result<(Self, SceneRenderer)> {
+
+    async fn gpu(window: &native::Window) -> Result<(Self, SceneRenderer)> {
+        let supported_backends = if cfg!(windows) {
+            wgpu::Backends::DX12 | wgpu::Backends::VULKAN
+        } else if cfg!(target_os = "macos") {
+            wgpu::Backends::METAL
+        } else {
+            wgpu::Backends::VULKAN
+        };
+        let backends =
+            supported_backends & wgpu::Backends::from_env().unwrap_or(supported_backends);
+        if backends.is_empty() {
+            return Err("no supported wgpu backends were enabled".into());
+        }
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: if cfg!(windows) {
-                wgpu::Backends::DX12 | wgpu::Backends::VULKAN
-            } else {
-                wgpu::Backends::VULKAN
-            },
+            backends,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         let mut canvas = native::WgpuCanvas::new(window)?;
@@ -128,7 +133,7 @@ impl Surface {
             })
             .await?;
         let info = adapter.get_info();
-        if choice == Graphics::Automatic && info.device_type == wgpu::DeviceType::Cpu {
+        if info.device_type == wgpu::DeviceType::Cpu {
             return Err("only a CPU graphics adapter is available".into());
         }
         let (device, queue) = adapter
@@ -136,6 +141,11 @@ impl Surface {
             .await?;
         canvas.bind(&instance, &adapter);
         let renderer = FemtoVGWGPURenderer::new(instance, device.clone(), queue.clone())?;
+        let description = format!(
+            "GPU (wgpu) · {} · {:?} · {:?}",
+            info.name, info.device_type, info.backend
+        );
+        eprintln!("RAD Winio graphics: {description}");
         Ok((
             Self {
                 canvas: Canvas::Gpu(Box::new(canvas)),
@@ -149,16 +159,21 @@ impl Surface {
                     color: color::ColorBridge::default(),
                 }),
                 pixels: None,
-                description: format!(
-                    "GPU (wgpu) · {} · {:?} · {:?}",
-                    info.name, info.device_type, info.backend
-                ),
+                description,
             },
             SceneRenderer::Gpu(Box::new(renderer)),
         ))
     }
     /// False means the presentation surface is temporarily unavailable.
     pub fn render(&mut self, renderer: &SceneRenderer, size: slint::PhysicalSize) -> Result<bool> {
+        #[cfg(target_os = "linux")]
+        {
+            use gtk4::prelude::WidgetExt;
+            let widget = self.canvas.gtk_widget();
+            if !widget.is_mapped() || widget.width() < 1 || widget.height() < 1 {
+                return Ok(false);
+            }
+        }
         match (&mut self.canvas, renderer) {
             (Canvas::Gpu(canvas), SceneRenderer::Gpu(renderer)) => {
                 let gpu = self.gpu.as_mut().ok_or("Missing GPU state")?;
@@ -206,6 +221,19 @@ impl Surface {
                 let bitmap =
                     image::RgbImage::from_raw(size.width, size.height, pixels.as_bytes().to_vec())
                         .ok_or("Invalid software frame size")?;
+                #[cfg(windows)]
+                let logical_size = {
+                    // Winio creates its Direct2D target with the factory's system
+                    // DPI. Its drawing units can differ from the current window
+                    // DPI after changing displays or changing display scale.
+                    let factory = winio_ui_windows_common::d2d1_factory()?;
+                    let (mut dpi_x, mut dpi_y) = (96., 96.);
+                    unsafe { factory.GetDesktopDpi(&mut dpi_x, &mut dpi_y) };
+                    Size::new(
+                        f64::from(size.width) * 96. / f64::from(dpi_x),
+                        f64::from(size.height) * 96. / f64::from(dpi_y),
+                    )
+                };
                 let bounds = Rect::new(Point::zero(), logical_size);
                 let mut context = canvas.context()?;
                 let image =
@@ -251,28 +279,7 @@ impl Surface {
                 )
                 .ok_or("Invalid snapshot")?;
                 image.save(directory.join("viewer-colors-software.png"))?;
-                let nearest = image
-                    .enumerate_pixels()
-                    .filter(|(x, y, _)| *x < 40 && *y < 35)
-                    .map(|(_, _, p)| {
-                        p.0.iter()
-                            .take(3)
-                            .zip(expected_rgb)
-                            .map(|(a, b)| u16::from(a.abs_diff(b)))
-                            .sum::<u16>()
-                    })
-                    .min()
-                    .unwrap_or(u16::MAX);
-                std::fs::write(
-                    directory.join("color-regression.txt"),
-                    format!(
-                        "Software RGB target: {expected_rgb:?}\nNearest summed channel error: {nearest}\n"
-                    ),
-                )?;
-                if nearest > 18 {
-                    return Err(format!("Software color regression: error {nearest}").into());
-                }
-                Ok(())
+                verify_cpu_colors(&image, directory, "Slint software", expected_rgb)
             }
         }
     }
@@ -282,6 +289,15 @@ impl Surface {
         size: slint::PhysicalSize,
         path: &std::path::Path,
     ) -> Result<()> {
+        self.snapshot_pixels(renderer, size)?.save(path)?;
+        Ok(())
+    }
+
+    pub(crate) fn snapshot_pixels(
+        &self,
+        renderer: &SceneRenderer,
+        size: slint::PhysicalSize,
+    ) -> Result<image::RgbaImage> {
         validate_size(size)?;
         match renderer {
             SceneRenderer::Gpu(renderer) => {
@@ -301,7 +317,7 @@ impl Surface {
                     view_formats: &[],
                 });
                 renderer.render_to_texture(&texture)?;
-                color::readback(&gpu.device, &gpu.queue, &texture)?.save(path)?;
+                color::readback(&gpu.device, &gpu.queue, &texture)
             }
             SceneRenderer::Software(renderer) => {
                 let mut shot =
@@ -309,14 +325,44 @@ impl Surface {
                 renderer.set_repaint_buffer_type(RepaintBufferType::NewBuffer);
                 renderer.render(shot.make_mut_slice(), size.width as usize);
                 renderer.set_repaint_buffer_type(RepaintBufferType::NewBuffer);
-                image::RgbImage::from_raw(size.width, size.height, shot.as_bytes().to_vec())
-                    .ok_or("Invalid snapshot size")?
-                    .save(path)?;
+                let image = image::RgbImage::from_raw(size.width, size.height, shot.as_bytes().to_vec())
+                    .ok_or("Invalid snapshot size")?;
+                Ok(image::DynamicImage::ImageRgb8(image).into_rgba8())
             }
         }
-        Ok(())
     }
 }
+fn verify_cpu_colors(
+    image: &image::RgbImage,
+    directory: &std::path::Path,
+    renderer: &str,
+    expected_rgb: [u8; 3],
+) -> Result<()> {
+    let nearest = image
+        .enumerate_pixels()
+        .filter(|(x, y, _)| *x < 40 && *y < 35)
+        .map(|(_, _, pixel)| {
+            pixel
+                .0
+                .into_iter()
+                .zip(expected_rgb)
+                .map(|(actual, expected)| u16::from(actual.abs_diff(expected)))
+                .sum::<u16>()
+        })
+        .min()
+        .unwrap_or(u16::MAX);
+    std::fs::write(
+        directory.join("color-regression.txt"),
+        format!(
+            "{renderer} RGB target: {expected_rgb:?}\nNearest summed channel error: {nearest}\n"
+        ),
+    )?;
+    if nearest > 18 {
+        return Err(format!("{renderer} color regression: error {nearest}").into());
+    }
+    Ok(())
+}
+
 fn validate_size(size: slint::PhysicalSize) -> Result<()> {
     // Avoid allocating an unbounded frame after a corrupt or extreme resize event.
     if size.width == 0

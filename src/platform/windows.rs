@@ -8,15 +8,20 @@ use windows_sys::Win32::{
     UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::EnableWindow, WindowsAndMessaging::*},
 };
 use winio::{
-    handle::{AsContainer, AsWindow},
+    handle::{AsContainer, AsWidget, AsWindow},
     primitive::{KeyCode, MouseButton, Size},
 };
 
+#[path = "windows_toolbar.rs"]
+mod command_strip;
 #[path = "windows_controls.rs"]
 mod controls;
 #[path = "windows_surface.rs"]
 pub mod surface;
-pub use controls::{ensure_control_font, forget_control_font, set_control_font, size_combo};
+pub use command_strip::{command_toolbar, native_child};
+pub use controls::{
+    ensure_control_font, forget_control_font, measure_control_text, set_control_font, size_combo,
+};
 
 pub fn configure_main(_window: &native::Window, _minimum: Option<Size>) -> Result<()> {
     Ok(())
@@ -241,10 +246,25 @@ pub fn configure_dialog_keys(window: &native::Window, primary: &Node, cancel: &N
     }
     Ok(())
 }
+pub(crate) fn focus_window(window: &native::Window) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    // The host owns this HWND on the current event-loop thread.
+    unsafe {
+        let hwnd = window.as_window().as_win32();
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd);
+    }
+}
 pub fn set_modal(parent: &mut native::Window, on: bool) -> Result<()> {
     // The parent belongs to this UI thread; it remains alive until the dialog closes.
     unsafe {
-        EnableWindow(parent.as_window().as_win32(), i32::from(!on));
+        let hwnd = parent.as_window().as_win32();
+        EnableWindow(hwnd, i32::from(!on));
+        if !on {
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::SetActiveWindow(hwnd);
+        }
     }
     Ok(())
 }
@@ -382,12 +402,60 @@ mod centering_tests {
     }
 }
 
+pub struct CanvasEvents(Option<(windows_sys::Win32::Foundation::HWND, Box<Sender<HostEvent>>)>);
+
+impl Drop for CanvasEvents {
+    fn drop(&mut self) {
+        if let Some((window, sender)) = &self.0 {
+            let id = (&**sender as *const Sender<HostEvent>) as usize;
+            // The sender stays alive until the subclass is removed on the GUI thread.
+            unsafe {
+                windows_sys::Win32::UI::Shell::RemoveWindowSubclass(
+                    *window,
+                    Some(canvas_paint),
+                    id,
+                );
+            }
+        }
+    }
+}
+
 pub fn connect_canvas(
-    _canvas: &super::super::rendering::Canvas,
+    canvas: &super::super::rendering::Canvas,
     _window: &native::Window,
-    _events: &Sender<HostEvent>,
-) -> Result<()> {
-    Ok(())
+    events: &Sender<HostEvent>,
+) -> Result<CanvasEvents> {
+    let super::super::rendering::Canvas::Software(canvas) = canvas else {
+        return Ok(CanvasEvents(None));
+    };
+    let window = canvas.as_widget().as_win32();
+    let sender = Box::new(events.clone());
+    let id = (&*sender as *const Sender<HostEvent>) as usize;
+    // The canvas and subclass guard belong to the GUI thread.
+    if unsafe {
+        windows_sys::Win32::UI::Shell::SetWindowSubclass(window, Some(canvas_paint), id, id)
+    } == 0
+    {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(CanvasEvents(Some((window, sender))))
+}
+
+unsafe extern "system" fn canvas_paint(
+    window: windows_sys::Win32::Foundation::HWND,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+    _id: usize,
+    sender: usize,
+) -> isize {
+    if message == WM_PAINT {
+        // The guard owns this sender for the lifetime of the subclass.
+        let sender = unsafe { &*(sender as *const Sender<HostEvent>) };
+        let _ = sender.try_send(HostEvent::Resize);
+    }
+    // Win32 still owns validation of the canvas update region.
+    unsafe { windows_sys::Win32::UI::Shell::DefSubclassProc(window, message, wparam, lparam) }
 }
 pub async fn canvas_event(
     canvas: &super::super::rendering::Canvas,

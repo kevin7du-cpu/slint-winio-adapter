@@ -3,8 +3,11 @@ use super::super::super::calibration::{BODY_FONT_PX, win32 as metrics};
 use super::{Result, native};
 use std::{cell::RefCell, collections::BTreeMap};
 use windows_sys::Win32::{
-    Foundation::{HWND, RECT},
-    Graphics::Gdi::{CreateFontIndirectW, DeleteObject, HFONT},
+    Foundation::{HWND, RECT, SIZE},
+    Graphics::Gdi::{
+        CreateFontIndirectW, DeleteObject, GetDC, GetTextExtentPoint32W, HFONT, ReleaseDC,
+        SelectObject,
+    },
     UI::{
         Accessibility::HIGHCONTRASTW,
         Controls::CB_SETMINVISIBLE,
@@ -86,6 +89,30 @@ pub fn ensure_control_font(hwnd: HWND) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn measure_control_text(window: HWND, text: &[u16]) -> Result<i32> {
+    let mut size = SIZE::default();
+    // SAFETY: The measured UTF-16 slice is valid for its explicit length. The
+    // borrowed window font and device context are restored before returning.
+    let measured = unsafe {
+        let dc = GetDC(window);
+        if dc.is_null() {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let font = SendMessageW(window, WM_GETFONT, 0, 0);
+        let previous = SelectObject(dc, font as _);
+        let measured = GetTextExtentPoint32W(dc, text.as_ptr(), text.len() as i32, &mut size);
+        if !previous.is_null() {
+            SelectObject(dc, previous);
+        }
+        ReleaseDC(window, dc);
+        measured
+    };
+    if measured == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(size.cx)
 }
 
 pub fn size_combo(combo: &mut native::ComboBox, size: Size) -> Result<()> {
