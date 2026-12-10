@@ -253,6 +253,10 @@ impl HostedWindow {
         Ok(())
     }
 
+    #[expect(
+        clippy::await_holding_refcell_ref,
+        reason = "The native waits borrow the window and canvas. The UI loop drops these futures before dispatching callbacks or updating windows."
+    )]
     async fn event(&self) -> Result<WindowMessage> {
         let window = self.native.borrow();
         let surface = self.surface.borrow();

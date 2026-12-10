@@ -27,31 +27,6 @@ fn reflect_changed<U: 'static, T: PartialEq + Clone + 'static>(
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unchanged_model_values_do_not_overwrite_pending_native_edits() {
-        let native_value = Rc::new(std::cell::Cell::new(0));
-        let observed = native_value.clone();
-        let reflect = reflect_changed(
-            |model: &i32| *model,
-            move |value| {
-                observed.set(value);
-                Ok(())
-            },
-        );
-        reflect(&3).unwrap();
-        assert_eq!(native_value.get(), 3);
-        native_value.set(5);
-        reflect(&3).unwrap();
-        assert_eq!(native_value.get(), 5);
-        reflect(&8).unwrap();
-        assert_eq!(native_value.get(), 8);
-    }
-}
-
 pub struct Bindings<U> {
     #[cfg(windows)]
     notifications: RefCell<Option<platform::ControlEvents>>,
@@ -409,5 +384,30 @@ impl<U: 'static> Bindings<U> {
                 select_all(futures).await.0
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unchanged_model_values_do_not_overwrite_pending_native_edits() {
+        let native_value = Rc::new(std::cell::Cell::new(0));
+        let observed = native_value.clone();
+        let reflect = reflect_changed(
+            |model: &i32| *model,
+            move |value| {
+                observed.set(value);
+                Ok(())
+            },
+        );
+        reflect(&3).unwrap();
+        assert_eq!(native_value.get(), 3);
+        native_value.set(5);
+        reflect(&3).unwrap();
+        assert_eq!(native_value.get(), 5);
+        reflect(&8).unwrap();
+        assert_eq!(native_value.get(), 8);
     }
 }

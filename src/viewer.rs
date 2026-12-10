@@ -403,8 +403,14 @@ async fn run_window<U: ComponentHandle + 'static>(
     let (mut surface, renderer) =
         rendering::Surface::new(&window.borrow(), options.graphics).await?;
     let (sender, events) = async_channel::unbounded();
+    #[cfg(target_os = "macos")]
     let _size_events = platform::connect_size_events(&window.borrow(), &sender)?;
+    #[cfg(not(target_os = "macos"))]
+    platform::connect_size_events(&window.borrow(), &sender)?;
+    #[cfg(any(windows, target_os = "macos"))]
     let _canvas_events = platform::connect_canvas(&surface.canvas, &window.borrow(), &sender)?;
+    #[cfg(target_os = "linux")]
+    platform::connect_canvas(&surface.canvas, &window.borrow(), &sender)?;
     let viewer = Viewer::install(renderer, sender, "")?;
     let ui = create()?;
     let bindings = Bindings::new(window.clone(), "main");

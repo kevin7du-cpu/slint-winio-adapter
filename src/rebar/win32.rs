@@ -51,12 +51,15 @@ impl Control {
             return Err(io::Error::last_os_error().into());
         }
         let parent = parent.as_container().as_win32();
-        let window = crate::platform::native_child(
-            parent,
-            REBARCLASSNAMEW,
-            name,
-            RBS_VARHEIGHT | CCS_NOPARENTALIGN as u32 | CCS_NORESIZE as u32 | CCS_NODIVIDER as u32,
-        )?;
+        // SAFETY: REBARCLASSNAMEW is a static, NUL-terminated Win32 class name.
+        let window = unsafe {
+            crate::platform::native_child(
+                parent,
+                REBARCLASSNAMEW,
+                name,
+                RBS_VARHEIGHT | CCS_NOPARENTALIGN as u32 | CCS_NORESIZE as u32 | CCS_NODIVIDER as u32,
+            )
+        }?;
         let (notify, changes) = async_channel::unbounded();
         let mut control = Self {
             parent,

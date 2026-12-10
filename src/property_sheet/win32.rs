@@ -211,9 +211,10 @@ fn template(page: &Page) -> Result<Vec<u32>> {
         words.push(0);
     }
     // A standard DLGTEMPLATE is a word stream aligned to a DWORD.
-    Ok(words
-        .chunks_exact(2)
-        .map(|word| u32::from(word[0]) | (u32::from(word[1]) << 16))
+    let (dwords, _) = words.as_chunks::<2>();
+    Ok(dwords
+        .iter()
+        .map(|&[low, high]| u32::from(low) | (u32::from(high) << 16))
         .collect())
 }
 

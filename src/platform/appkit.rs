@@ -378,7 +378,7 @@ fn capture_native_view(view: &NSView, width: u32, height: u32) -> Result<image::
     view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
     // SAFETY: the retained bitmap owns count initialized bytes with the requested stride.
     let mut pixels = unsafe { std::slice::from_raw_parts(data, count) }.to_vec();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u32::from(pixel[3]);
         if (1..255).contains(&alpha) {
             for channel in &mut pixel[..3] {

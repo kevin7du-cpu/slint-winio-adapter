@@ -37,8 +37,6 @@ fn main() -> Result<()> {
     let smoke = std::env::args().any(|arg| arg == "--smoke");
     let graphics = if std::env::args().any(|arg| arg == "--software") {
         Graphics::Software
-    } else if std::env::args().any(|arg| arg == "--wgpu") {
-        Graphics::Wgpu
     } else {
         Graphics::Wgpu
     };

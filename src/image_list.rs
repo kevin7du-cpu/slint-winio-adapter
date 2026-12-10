@@ -132,7 +132,7 @@ mod backend {
 #[cfg(windows)]
 mod backend {
     use super::{Result, RgbaImage};
-    use std::{io, ptr::null_mut};
+    use std::{io, mem::MaybeUninit, ptr::null_mut};
     use windows_sys::Win32::{
         Graphics::Gdi::{BI_RGB, BITMAPINFO, CreateDIBSection, DIB_RGB_COLORS, DeleteObject},
         UI::Controls::{
@@ -153,6 +153,12 @@ mod backend {
 
     impl Images {
         pub(super) fn new(width: u32, height: u32, images: Vec<RgbaImage>) -> Result<Self> {
+            let byte_count = width
+                .checked_mul(height)
+                .and_then(|pixels| pixels.checked_mul(4))
+                .filter(|bytes| *bytes as usize <= isize::MAX as usize)
+                .ok_or("Win32 image dimensions exceed the bitmap size limit")?;
+            let pixel_count = (byte_count / 4) as usize;
             // SAFETY: Dimensions and count were validated before narrowing.
             let handle = unsafe {
                 ImageList_Create(
@@ -175,6 +181,7 @@ mod backend {
                 info.bmiHeader.biPlanes = 1;
                 info.bmiHeader.biBitCount = 32;
                 info.bmiHeader.biCompression = BI_RGB;
+                info.bmiHeader.biSizeImage = byte_count;
                 let mut data = null_mut();
                 // SAFETY: The bitmap info and output pointer are valid for GDI.
                 let bitmap = unsafe {
@@ -189,23 +196,16 @@ mod backend {
                     }
                     return Err(io::Error::last_os_error().into());
                 }
-                // SAFETY: A top-down 32bpp bitmap allocates four bytes for each source pixel.
+                // SAFETY: This 32-bit DIB has four bytes per pixel with no row padding.
+                // Its checked size is representable, and the bitmap owns the allocation.
                 let target = unsafe {
-                    std::slice::from_raw_parts_mut(data.cast::<u8>(), image.as_raw().len())
+                    std::slice::from_raw_parts_mut(data.cast::<MaybeUninit<[u8; 4]>>(), pixel_count)
                 };
-                for (source, target) in image
-                    .as_raw()
-                    .chunks_exact(4)
-                    .zip(target.chunks_exact_mut(4))
-                {
-                    let alpha = u16::from(source[3]);
+                for (source, target) in image.pixels().zip(target) {
+                    let [red, green, blue, opacity] = source.0;
+                    let alpha = u16::from(opacity);
                     let premultiply = |byte: u8| ((u16::from(byte) * alpha + 127) / 255) as u8;
-                    target.copy_from_slice(&[
-                        premultiply(source[2]),
-                        premultiply(source[1]),
-                        premultiply(source[0]),
-                        source[3],
-                    ]);
+                    target.write([premultiply(blue), premultiply(green), premultiply(red), opacity]);
                 }
                 // SAFETY: ImageList_Add copies the bitmap before we release its storage.
                 let added = unsafe {
