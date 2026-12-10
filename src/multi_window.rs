@@ -246,7 +246,7 @@ impl HostedWindow {
             active.saturating_sub(1)
         };
         if !owner.input_blocked.get() && (active == 0) != (next == 0) {
-            platform::set_modal(&mut owner.native.borrow_mut(), next != 0)?;
+            platform::set_modal(&owner.native.borrow(), next != 0)?;
         }
         owner.modal_children.set(next);
         self.holds_modal.set(modal);
@@ -440,7 +440,7 @@ impl Session {
         let requested = !enabled;
         if window.input_blocked.get() != requested {
             if window.modal_children.get() == 0 {
-                platform::set_modal(&mut window.native.borrow_mut(), requested)?;
+                platform::set_modal(&window.native.borrow(), requested)?;
             }
             window.input_blocked.set(requested);
         }

@@ -224,7 +224,7 @@ pub(crate) fn focus_window(window: &native::Window) {
     }
     window.makeKeyAndOrderFront(None);
 }
-pub fn set_modal(parent: &mut native::Window, on: bool) -> Result<()> {
+pub fn set_modal(parent: &native::Window, on: bool) -> Result<()> {
     let handle = parent.as_window();
     let parent = handle.as_app_kit();
     parent.setIgnoresMouseEvents(on);

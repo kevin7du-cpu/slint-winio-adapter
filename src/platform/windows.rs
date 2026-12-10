@@ -257,7 +257,7 @@ pub(crate) fn focus_window(window: &native::Window) {
         SetForegroundWindow(hwnd);
     }
 }
-pub fn set_modal(parent: &mut native::Window, on: bool) -> Result<()> {
+pub fn set_modal(parent: &native::Window, on: bool) -> Result<()> {
     // The parent belongs to this UI thread; it remains alive until the dialog closes.
     unsafe {
         let hwnd = parent.as_window().as_win32();
