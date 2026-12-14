@@ -45,6 +45,10 @@ pub fn set_control_font(hwnd: HWND, logical_size: f64) -> Result<()> {
 pub fn forget_control_font(hwnd: HWND) {
     FONTS.with(|fonts| fonts.borrow_mut().sizes.remove(&(hwnd as usize)));
 }
+#[expect(
+    clippy::not_unsafe_ptr_arg_deref,
+    reason = "HWND is an opaque Win32 handle, and the font messages pass only handles and scalar flags."
+)]
 pub fn ensure_control_font(hwnd: HWND) -> Result<()> {
     // These are borrowed handles owned by the caller's live native control.
     let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
@@ -91,7 +95,12 @@ pub fn ensure_control_font(hwnd: HWND) -> Result<()> {
     Ok(())
 }
 
+#[expect(
+    clippy::not_unsafe_ptr_arg_deref,
+    reason = "HWND is an opaque Win32 handle. The text and size pointers refer to initialized Rust storage."
+)]
 pub fn measure_control_text(window: HWND, text: &[u16]) -> Result<i32> {
+    let length = i32::try_from(text.len())?;
     let mut size = SIZE::default();
     // SAFETY: The measured UTF-16 slice is valid for its explicit length. The
     // borrowed window font and device context are restored before returning.
@@ -102,7 +111,7 @@ pub fn measure_control_text(window: HWND, text: &[u16]) -> Result<i32> {
         }
         let font = SendMessageW(window, WM_GETFONT, 0, 0);
         let previous = SelectObject(dc, font as _);
-        let measured = GetTextExtentPoint32W(dc, text.as_ptr(), text.len() as i32, &mut size);
+        let measured = GetTextExtentPoint32W(dc, text.as_ptr(), length, &mut size);
         if !previous.is_null() {
             SelectObject(dc, previous);
         }

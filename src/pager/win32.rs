@@ -59,12 +59,10 @@ impl Control {
             return Err(io::Error::last_os_error().into());
         }
         let parent = parent.as_container().as_win32();
-        let pager = Window(crate::platform::native_child(
-            parent,
-            WC_PAGESCROLLERW,
-            name,
-            PGS_HORZ,
-        )?);
+        // SAFETY: WC_PAGESCROLLERW is a static, NUL-terminated Win32 class name.
+        let pager = Window(unsafe {
+            crate::platform::native_child(parent, WC_PAGESCROLLERW, name, PGS_HORZ)
+        }?);
         let native = crate::platform::command_toolbar(
             pager.0,
             parent,

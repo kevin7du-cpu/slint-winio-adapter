@@ -19,6 +19,10 @@ pub struct CommandToolbar {
     pub first_width: i32,
 }
 
+#[expect(
+    clippy::not_unsafe_ptr_arg_deref,
+    reason = "The parent is an opaque HWND. The raw class pointer comes from the Win32 SDK."
+)]
 pub fn command_toolbar<'a>(
     host: HWND,
     owner: HWND,
@@ -26,16 +30,19 @@ pub fn command_toolbar<'a>(
     first_command: usize,
     labels: impl IntoIterator<Item = &'a str>,
 ) -> Result<CommandToolbar> {
-    let toolbar = native_child(
-        host,
-        TOOLBARCLASSNAMEW,
-        name,
-        TBSTYLE_FLAT
-            | TBSTYLE_LIST
-            | CCS_NOPARENTALIGN as u32
-            | CCS_NORESIZE as u32
-            | CCS_NODIVIDER as u32,
-    )?;
+    // SAFETY: TOOLBARCLASSNAMEW is a static, NUL-terminated Win32 class name.
+    let toolbar = unsafe {
+        native_child(
+            host,
+            TOOLBARCLASSNAMEW,
+            name,
+            TBSTYLE_FLAT
+                | TBSTYLE_LIST
+                | CCS_NOPARENTALIGN as u32
+                | CCS_NORESIZE as u32
+                | CCS_NODIVIDER as u32,
+        )
+    }?;
     crate::platform::ensure_control_font(toolbar)?;
     // SAFETY: The two HWNDs are live and these messages carry scalar flags and IDs.
     unsafe {
@@ -103,9 +110,15 @@ pub fn command_toolbar<'a>(
     })
 }
 
-pub fn native_child(parent: HWND, class: *const u16, name: &str, style: u32) -> Result<HWND> {
+/// Creates a child window of the given native class.
+///
+/// # Safety
+///
+/// `class` must be a valid Win32 class atom or point to a readable, NUL-terminated
+/// UTF-16 class name for the duration of the call.
+pub unsafe fn native_child(parent: HWND, class: *const u16, name: &str, style: u32) -> Result<HWND> {
     let name: Vec<_> = name.encode_utf16().chain([0]).collect();
-    // SAFETY: The registered class, parent, and terminated string are valid during creation.
+    // SAFETY: The caller supplies the class, and the terminated title stays alive during creation.
     let window = unsafe {
         CreateWindowExW(
             0,

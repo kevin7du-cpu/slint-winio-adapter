@@ -171,7 +171,7 @@ pub fn configure_dialog_keys(window: &native::Window, primary: &Node, cancel: &N
 pub(crate) fn focus_window(window: &native::Window) {
     window.as_window().to_gtk().present();
 }
-pub fn set_modal(parent: &mut native::Window, on: bool) -> Result<()> {
+pub fn set_modal(parent: &native::Window, on: bool) -> Result<()> {
     let parent = parent.as_window().to_gtk();
     if let Some(content) = parent.child() {
         content.set_sensitive(!on);

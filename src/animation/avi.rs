@@ -108,7 +108,7 @@ fn encode(frames: &[RgbaImage], delay_ms: u32) -> Result<Vec<u8>> {
     for frame in frames {
         let bitmap = chunk(&mut avi, b"00db");
         for row in frame.as_raw().chunks_exact(row_length).rev() {
-            for pixel in row.chunks_exact(4) {
+            for pixel in row.as_chunks::<4>().0 {
                 avi.extend_from_slice(&[pixel[2], pixel[1], pixel[0]]);
             }
             avi.extend_from_slice(&[0; 3][..padding]);
@@ -152,7 +152,7 @@ fn list(bytes: &mut Vec<u8>, kind: &[u8; 4]) -> usize {
 fn finish(bytes: &mut Vec<u8>, offset: usize) {
     let size = bytes.len() - offset - 4;
     bytes[offset..offset + 4].copy_from_slice(&(size as u32).to_le_bytes());
-    if size % 2 != 0 {
+    if !size.is_multiple_of(2) {
         bytes.push(0);
     }
 }
